@@ -19,48 +19,59 @@ public class Program
         public string? ModrinthSlug { get; set; }
     }
 
-    public static void Main(string[] args)
+    public class RawEntry
     {
-        Console.WriteLine("Please enter a file name");
-        var fileName = Console.ReadLine()?.Trim().Trim('"');
+        public required string ChineseName { get; set; }
+        public string? CurseForgeSlug { get; set; }
+        public string? ModrinthSlug { get; set; }
+    }
+
+    public static async Task Main(string[] args)
+    {
+        if (args.Length == 0) Console.WriteLine("Please enter a file name");
+        var fileName = (args.Length > 0 ? args[0] : Console.ReadLine())?.Trim().Trim('"');
         ArgumentNullException.ThrowIfNullOrWhiteSpace(fileName, nameof(fileName));
         fileName = Path.GetFullPath(fileName);
-        if (!File.Exists(fileName))
-            throw new FileNotFoundException();
+        if (!File.Exists(fileName)) throw new FileNotFoundException();
         var workFolder = Directory.GetParent(fileName);
         ArgumentNullException.ThrowIfNull(workFolder, nameof(workFolder));
 
-        using var fileStream = new FileStream(fileName, FileMode.Open, FileAccess.Read, FileShare.Read);
+        await using var fileStream = File.OpenRead(fileName);
         using var reader = new StreamReader(fileStream);
 
         var buffer = new List<CompDatabaseEntry>();
         var wikiId = 0;
 
-        while (reader.ReadLine() is { } line)
+        while (await reader
+            .ReadLineAsync()
+            .ConfigureAwait(false) is { } line)
         {
             wikiId++;
             if (string.IsNullOrWhiteSpace(line)) continue;
-            foreach (var (curseForgeSlug, modrinthSlug, chineseName) in Parser(line))
+            foreach (var entry in Parser(line))
             {
                 buffer.Add(new CompDatabaseEntry
                 {
                     WikiId = wikiId,
-                    ChineseName = chineseName,
-                    CurseForgeSlug = curseForgeSlug,
-                    ModrinthSlug = modrinthSlug
+                    ChineseName = entry.ChineseName,
+                    CurseForgeSlug = entry.CurseForgeSlug,
+                    ModrinthSlug = entry.ModrinthSlug
                 });
             }
         }
 
-        using var fs = new FileStream(Path.Combine(workFolder.FullName, "mcmod.buf"), FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
-        using var compress = new GZipStream(fs, CompressionLevel.SmallestSize);
+        var output = Path.Combine(workFolder.FullName, "mcmod.buf");
+        await using var fs = File.OpenWrite(output);
+        fs.SetLength(0);
+        fs.Seek(0, SeekOrigin.Begin);
+        await using var compress = new GZipStream(fs, CompressionLevel.SmallestSize);
         Serializer.Serialize(compress, buffer);
     }
 
-    public static List<(string? curseForgeSlug, string? modrinthSlug, string chineseName)> Parser(string line)
+    public static List<RawEntry> Parser(string line)
     {
         var textInfo = CultureInfo.CurrentCulture.TextInfo;
-        var result = new List<(string? curseForgeSlug, string? modrinthSlug, string chineseName)>();
+        var result = new List<RawEntry>();
 
         if (string.IsNullOrEmpty(line)) return result;
 
@@ -73,8 +84,8 @@ public class Program
             string idPart = subparts[0].Trim();
             string chineseName = subparts.Length >= 2 ? subparts[1].Trim() : "";
 
-            string? curseForgeSlug = null;
-            string? modrinthSlug = null;
+            string? curseForgeSlug;
+            string? modrinthSlug;
 
             // Match VB logic exactly
             if (idPart.StartsWith('@'))
@@ -114,7 +125,12 @@ public class Program
                 chineseName = $"{baseName} ({displayName})";
             }
 
-            result.Add((curseForgeSlug, modrinthSlug, chineseName));
+            result.Add(new RawEntry
+            {
+                ChineseName = chineseName,
+                CurseForgeSlug = curseForgeSlug,
+                ModrinthSlug = modrinthSlug
+            });
         }
         return result;
     }

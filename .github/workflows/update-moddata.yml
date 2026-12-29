@@ -82,7 +82,7 @@ jobs:
         id: compare_pclce
         if: steps.compare.outputs.changed == 'true'
         run: |
-          PCLCE_FILE="pcl-ce/Plain Craft Launcher 2/Resources/mcmod.buf"
+          PCLCE_FILE="pcl-ce/PCL.Launcher/Resources/mcmod.buf"
           if [ -f "$PCLCE_FILE" ]; then
             NEW_SHA=$(sha256sum mcmod.buf | cut -d' ' -f1)
             OLD_SHA=$(sha256sum "$PCLCE_FILE" | cut -d' ' -f1)
@@ -135,8 +135,8 @@ jobs:
           git config user.name "LuLu-ling"
           git config user.email "LuLu-ling@outlook.com"
           git switch -c "$BRANCH"
-          cp ../mcmod.buf "Plain Craft Launcher 2/Resources/mcmod.buf"
-          git add "Plain Craft Launcher 2/Resources/mcmod.buf"
+          cp ../mcmod.buf "PCL.Launcher/Resources/mcmod.buf"
+          git add "PCL.Launcher/Resources/mcmod.buf"
           git commit -S -m "chore: update mcmod.buf"
           git push origin "$BRANCH"
 

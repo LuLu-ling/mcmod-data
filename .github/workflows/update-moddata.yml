@@ -33,11 +33,12 @@ jobs:
           NEW_SHA=$(sha256sum mcmod.buf | cut -d' ' -f1)
           echo "new=$NEW_SHA" >> "$GITHUB_OUTPUT"
 
-          LATEST=$(gh release view --repo "${{ github.repository }}" --json tagName 2>/dev/null || true)
-          if [ -z "$LATEST" ]; then
+          LATEST_TAG=$(gh release view --repo "${{ github.repository }}" --json tagName --jq '.tagName' 2>/dev/null || true)
+          if [ -z "$LATEST_TAG" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          echo "tag_name=$LATEST_TAG" >> "$GITHUB_OUTPUT"
 
           gh release download --repo "${{ github.repository }}" --pattern "mcmod.buf" -O mcmod-latest.buf 2>/dev/null || true
           if [ ! -f mcmod-latest.buf ]; then
@@ -70,7 +71,6 @@ jobs:
           echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Checkout PCL-Community/PCL-CE
-        if: steps.compare.outputs.changed == 'true'
         uses: actions/checkout@v4
         with:
           repository: PCL-Community/PCL-CE
@@ -80,7 +80,6 @@ jobs:
 
       - name: Compare with PCL-CE mcmod.buf
         id: compare_pclce
-        if: steps.compare.outputs.changed == 'true'
         run: |
           PCLCE_FILE="pcl-ce/PCL.Launcher/Resources/mcmod.buf"
           if [ -f "$PCLCE_FILE" ]; then
@@ -145,9 +144,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.PAT_PCL_CE }}
         run: |
+          TAG_NAME="${{ steps.create-release.outputs.tag_name || steps.compare.outputs.tag_name }}"
           gh pr create \
             --repo PCL-Community/PCL-CE \
             --base dev \
             --head "chore/update-mcmod-data" \
             --title "chore: update mcmod.buf" \
-            --body "Auto-generated from [${{ github.repository }}](https://github.com/${{ github.repository }}) release [${{ steps.create-release.outputs.tag_name }}](https://github.com/${{ github.repository }}/releases/tag/${{ steps.create-release.outputs.tag_name }})."
+            --body "Auto-generated from [${{ github.repository }}](https://github.com/${{ github.repository }}) release [${TAG_NAME}](https://github.com/${{ github.repository }}/releases/tag/${TAG_NAME})."
